@@ -170,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Do not send real emails/SMS or write state.json")
     parser.add_argument("--test-notify", action="store_true", help="Send a test Email & SMS and exit")
     parser.add_argument("--simulate-release", action="store_true", help="Run pipeline with simulated release data")
+    parser.add_argument("--max-runtime", type=int, default=0, help="Stop cleanly after N seconds (0 = run forever)")
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "0") or 0), help="Optional HTTP healthcheck port")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args(argv)
@@ -224,7 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     health_server = start_health_server(args.port, status_ref) if args.port > 0 else None
 
     consecutive_failures = 0
+    run_deadline = (time.monotonic() + args.max_runtime) if args.max_runtime > 0 else None
     while not stop_requested:
+        if run_deadline is not None and time.monotonic() >= run_deadline:
+            logger.info("Reached max-runtime (%ds); exiting cleanly.", args.max_runtime)
+            break
         blocked_err: ScraperBlockedError | None = None
         try:
             run_check_cycle(scraper, state, notifier, config, dry_run=args.dry_run)
@@ -245,6 +250,12 @@ def main(argv: list[str] | None = None) -> int:
         status_ref["consecutive_failures"] = consecutive_failures
 
         sleep_for = scraper.next_sleep_seconds(consecutive_failures, blocked_err)
+        if run_deadline is not None:
+            remaining = run_deadline - time.monotonic()
+            if remaining <= 1.0:
+                logger.info("Reached max-runtime (%ds); exiting cleanly.", args.max_runtime)
+                break
+            sleep_for = min(sleep_for, remaining)
         logger.debug("Sleeping %.1fs before next poll...", sleep_for)
 
         # Sleep in 1s increments so Ctrl+C exits promptly

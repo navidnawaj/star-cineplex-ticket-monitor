@@ -60,6 +60,7 @@ jobs:
         env:
           # Target & Filters (override via GitHub Repository Variables if desired)
           MOVIE_URL: ${{ vars.MOVIE_URL || 'https://starcineplex.com/movies/avengers-doomsday#showtimes' }}
+          POLL_INTERVAL_SECONDS: ${{ vars.POLL_INTERVAL_SECONDS || '20' }}
           TARGET_DATES: ${{ vars.TARGET_DATES || '' }}
           MIN_DATE: ${{ vars.MIN_DATE || '' }}
           TARGET_VENUES: ${{ vars.TARGET_VENUES || '' }}
@@ -99,7 +100,7 @@ jobs:
           elif [ "${{ inputs.dry_run }}" = "true" ]; then
             python monitor.py --once --dry-run
           else
-            python monitor.py --once
+            python monitor.py --max-runtime 240
           fi
 
       - name: Save updated state.json cache
