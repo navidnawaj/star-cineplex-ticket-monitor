@@ -20,28 +20,33 @@ logger = logging.getLogger(__name__)
 def format_email_content(movie: MovieInfo, shows: list[Showtime], movie_url: str) -> tuple[str, str, str]:
     """Return (subject, plain_text, html_body) for a ticket release alert."""
     dates = sorted({s.date for s in shows})
+    branches = sorted({s.venue_name for s in shows})
     dates_label = ", ".join(dates[:3]) + ("..." if len(dates) > 3 else "")
-    subject = f"[TICKETS LIVE] {movie.title} ({len(shows)} showtimes on {dates_label})"
+    subject = (
+        f"[TICKETS LIVE] {movie.title} — {dates_label} "
+        f"({len(shows)} shows across {len(branches)} branch{'es' if len(branches) != 1 else ''})"
+    )
 
     lines = [
-        f"Tickets are now available for {movie.title} at Star Cineplex!",
+        f"Tickets are now RELEASED for {movie.title} on {dates_label}!",
+        f"Total: {len(shows)} showtime(s) across {len(branches)} branch(es).",
         f"Book now: {movie_url}",
         "",
-        f"Matching showtimes ({len(shows)}):",
+        "Released showtimes:",
         "-" * 60,
     ]
-    for s in shows[:30]:
+    for s in shows[:60]:
         lines.append(
             f"• {s.date} {s.time} | {s.venue_name} ({s.hall_name}) | "
             f"{s.format or '2D'} | {s.available_seats}/{s.total_seats} seats | {s.booking_url}"
         )
-    if len(shows) > 30:
-        lines.append(f"... and {len(shows) - 30} more showtimes on {movie_url}")
+    if len(shows) > 60:
+        lines.append(f"... and {len(shows) - 60} more showtimes on {movie_url}")
 
     plain_text = "\n".join(lines)
 
     rows_html = []
-    for s in shows[:30]:
+    for s in shows[:60]:
         rows_html.append(
             "<tr>"
             f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{html.escape(s.date)}</td>"
