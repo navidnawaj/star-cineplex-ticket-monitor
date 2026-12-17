@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import signal
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -136,6 +140,29 @@ def simulate_release(config: Config, notifier: NotificationManager, *, dry_run: 
     return 0 if (dry_run or not results or any(results.values())) else 1
 
 
+def start_health_server(port: int, status_ref: dict) -> ThreadingHTTPServer:
+    """Start a lightweight background HTTP server for cloud healthchecks & keep-alive."""
+
+    class HealthHandler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = json.dumps(status_ref).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):  # noqa: A002
+            # Silence noisy per-request HTTP access logs
+            return
+
+    server = ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    logger.info("Healthcheck HTTP server listening on 0.0.0.0:%d (/health)", port)
+    return server
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Star Cineplex ticket release monitor (Email + SMS).")
     parser.add_argument("--env", default=".env", help="Path to .env file (default: .env)")
@@ -143,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Do not send real emails/SMS or write state.json")
     parser.add_argument("--test-notify", action="store_true", help="Send a test Email & SMS and exit")
     parser.add_argument("--simulate-release", action="store_true", help="Run pipeline with simulated release data")
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "0") or 0), help="Optional HTTP healthcheck port")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args(argv)
 
@@ -186,19 +214,35 @@ def main(argv: list[str] | None = None) -> int:
         args.dry_run,
     )
 
+    status_ref: dict = {
+        "status": "starting",
+        "movie_slug": config.movie_slug,
+        "last_checked_at": state.last_checked_at,
+        "notified_count": len(state.notified_shows),
+        "consecutive_failures": 0,
+    }
+    health_server = start_health_server(args.port, status_ref) if args.port > 0 else None
+
     consecutive_failures = 0
     while not stop_requested:
         blocked_err: ScraperBlockedError | None = None
         try:
             run_check_cycle(scraper, state, notifier, config, dry_run=args.dry_run)
             consecutive_failures = 0
+            status_ref["status"] = "ok"
         except ScraperBlockedError as exc:
             consecutive_failures += 1
             blocked_err = exc
+            status_ref["status"] = "backoff"
             logger.warning("Anti-block triggered (%s). Backing off safely.", exc)
         except Exception as exc:
             consecutive_failures += 1
+            status_ref["status"] = "error"
             logger.exception("Poll cycle failed (attempt #%d): %s", consecutive_failures, exc)
+
+        status_ref["last_checked_at"] = state.last_checked_at
+        status_ref["notified_count"] = len(state.notified_shows)
+        status_ref["consecutive_failures"] = consecutive_failures
 
         sleep_for = scraper.next_sleep_seconds(consecutive_failures, blocked_err)
         logger.debug("Sleeping %.1fs before next poll...", sleep_for)
@@ -208,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
         while not stop_requested and time.monotonic() < deadline:
             time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
 
+    if health_server is not None:
+        health_server.shutdown()
     logger.info("Monitor stopped.")
     return 0
 

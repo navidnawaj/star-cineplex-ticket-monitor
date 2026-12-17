@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: star-cineplex-ticket-monitor
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: POLL_INTERVAL_SECONDS
+        value: "20"
+      - key: MOVIE_URL
+        value: https://starcineplex.com/movies/avengers-doomsday#showtimes
+      - key: RESEND_ENABLED
+        value: "true"
+      - key: RESEND_FROM
+        value: alerts@mail.navidnawaj.com
+      - key: EMAIL_TO
+        value: navid.nawaj2015@gmail.com
+      - key: RESEND_API_KEY
+        sync: false

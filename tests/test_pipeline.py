@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from config import Config, extract_movie_slug
-from monitor import run_check_cycle
+from monitor import run_check_cycle, start_health_server
 from notifier import NotificationManager, ResendEmailNotifier, format_email_content, format_sms_content
 from scraper import MovieInfo, ScraperBlockedError, Showtime, StarCineplexScraper, filter_shows
 from state import MonitorState
@@ -277,6 +277,22 @@ class TestNotificationsAndPipeline(unittest.TestCase):
             self.assertEqual(len(m3), 1)
             self.assertEqual(len(r3), 0)
             channel.send.assert_called_once()
+
+    def test_health_server_returns_json_status(self):
+        import urllib.request
+
+        status = {"status": "ok", "notified_count": 2}
+        server = start_health_server(0, status)
+        try:
+            port = server.server_address[1]
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "ok")
+                self.assertEqual(data["notified_count"], 2)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
