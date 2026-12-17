@@ -65,7 +65,12 @@ jobs:
           TARGET_VENUES: ${{ vars.TARGET_VENUES || '' }}
           MIN_AVAILABLE_SEATS: ${{ vars.MIN_AVAILABLE_SEATS || '1' }}
 
-          # Email (SMTP) - set in GitHub Repository Secrets
+          # Email (Resend API) - set in GitHub Repository Secrets
+          RESEND_ENABLED: ${{ secrets.RESEND_ENABLED || '' }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+
+          # Email (SMTP) - optional alternative
           EMAIL_ENABLED: ${{ secrets.EMAIL_ENABLED || '' }}
           SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
           SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}

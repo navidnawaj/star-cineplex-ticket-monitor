@@ -86,6 +86,11 @@ class Config:
     state_file: str = "state.json"
     log_file: str = "logs/monitor.log"
 
+    # Email (Resend API)
+    resend_enabled: bool = False
+    resend_api_key: str = ""
+    resend_from: str = ""
+
     # Email (SMTP)
     email_enabled: bool = False
     smtp_host: str = "smtp.gmail.com"
@@ -122,6 +127,12 @@ class Config:
 
         smtp_user = os.getenv("SMTP_USERNAME", "").strip()
         email_to = _parse_csv(os.getenv("EMAIL_TO", ""))
+        resend_key = os.getenv("RESEND_API_KEY", "").strip()
+        resend_from = os.getenv("RESEND_FROM", "").strip()
+        resend_enabled = _parse_bool(
+            os.getenv("RESEND_ENABLED", ""),
+            default=bool(resend_key and resend_from and email_to),
+        )
         email_enabled = _parse_bool(
             os.getenv("EMAIL_ENABLED", ""),
             default=bool(smtp_user and os.getenv("SMTP_PASSWORD", "").strip() and email_to),
@@ -159,6 +170,9 @@ class Config:
             proxy_url=os.getenv("PROXY_URL", "").strip(),
             state_file=os.getenv("STATE_FILE", "state.json").strip(),
             log_file=os.getenv("LOG_FILE", "logs/monitor.log").strip(),
+            resend_enabled=resend_enabled,
+            resend_api_key=resend_key,
+            resend_from=resend_from,
             email_enabled=email_enabled,
             smtp_host=os.getenv("SMTP_HOST", "smtp.gmail.com").strip(),
             smtp_port=int(os.getenv("SMTP_PORT", "587")),

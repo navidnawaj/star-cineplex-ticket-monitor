@@ -109,6 +109,40 @@ class NotifierChannel(Protocol):
         ...
 
 
+class ResendEmailNotifier:
+    name = "resend_email"
+
+    def __init__(self, config: Config, session: requests.Session | None = None) -> None:
+        self.config = config
+        self.session = session or requests.Session()
+
+    def send(self, subject: str, plain_text: str, html_body: str, sms_text: str) -> None:
+        if not self.config.resend_api_key:
+            raise ValueError("RESEND_API_KEY is empty")
+        if not self.config.resend_from:
+            raise ValueError("RESEND_FROM is empty")
+        if not self.config.email_to:
+            raise ValueError("EMAIL_TO is empty")
+
+        resp = self.session.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {self.config.resend_api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": self.config.resend_from,
+                "to": self.config.email_to,
+                "subject": subject,
+                "html": html_body,
+                "text": plain_text,
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        logger.info("Resend email alert sent to %s (id=%s)", self.config.email_to, resp.json().get("id"))
+
+
 class EmailNotifier:
     name = "email"
 
@@ -211,6 +245,8 @@ class NotificationManager:
             self.channels = channels
         else:
             self.channels = []
+            if config.resend_enabled:
+                self.channels.append(ResendEmailNotifier(config))
             if config.email_enabled:
                 self.channels.append(EmailNotifier(config))
             if config.twilio_enabled:

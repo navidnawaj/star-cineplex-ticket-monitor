@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from config import Config, extract_movie_slug
 from monitor import run_check_cycle
-from notifier import NotificationManager, format_email_content, format_sms_content
+from notifier import NotificationManager, ResendEmailNotifier, format_email_content, format_sms_content
 from scraper import MovieInfo, ScraperBlockedError, Showtime, StarCineplexScraper, filter_shows
 from state import MonitorState
 
@@ -226,6 +226,23 @@ class TestNotificationsAndPipeline(unittest.TestCase):
         results = mgr.notify_release(movie, shows, dry_run=False)
         self.assertEqual(results, {"twilio_sms": False, "email": True})
         ch_ok.send.assert_called_once()
+
+    def test_resend_email_notifier_posts_expected_payload(self):
+        cfg = Config(
+            resend_enabled=True,
+            resend_api_key="re_test_123",
+            resend_from="alerts@mail.navidnawaj.com",
+            email_to=["navid.nawaj2015@gmail.com"],
+        )
+        session = MagicMock()
+        session.post.return_value = FakeResponse(200, {"id": "email_123"})
+        ch = ResendEmailNotifier(cfg, session=session)
+        ch.send("Test Subject", "Plain", "<p>HTML</p>", "SMS")
+        session.post.assert_called_once()
+        call_kwargs = session.post.call_args.kwargs
+        self.assertEqual(call_kwargs["json"]["from"], "alerts@mail.navidnawaj.com")
+        self.assertEqual(call_kwargs["json"]["to"], ["navid.nawaj2015@gmail.com"])
+        self.assertEqual(call_kwargs["headers"]["Authorization"], "Bearer re_test_123")
 
     def test_end_to_end_cycle_triggers_once_on_release(self):
         with tempfile.TemporaryDirectory() as tmp:
