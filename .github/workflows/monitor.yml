@@ -100,7 +100,7 @@ jobs:
           elif [ "${{ inputs.dry_run }}" = "true" ]; then
             python monitor.py --once --dry-run
           else
-            python monitor.py --max-runtime 240
+            python monitor.py --max-runtime 285
           fi
 
       - name: Save updated state.json cache
