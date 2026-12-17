@@ -183,6 +183,34 @@ class TwilioSmsNotifier:
             logger.info("Twilio SMS sent to %s", to_number)
 
 
+class TextbeltSmsNotifier:
+    """Textbelt SMS API (1 free SMS/day with key='textbelt')."""
+
+    name = "textbelt_sms"
+
+    def __init__(self, config: Config, session: requests.Session | None = None) -> None:
+        self.config = config
+        self.session = session or requests.Session()
+
+    def send(self, subject: str, plain_text: str, html_body: str, sms_text: str) -> None:
+        if not self.config.textbelt_phone:
+            raise ValueError("TEXTBELT_PHONE is empty")
+        resp = self.session.post(
+            "https://textbelt.com/text",
+            json={
+                "phone": self.config.textbelt_phone,
+                "message": sms_text,
+                "key": self.config.textbelt_key or "textbelt",
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not data.get("success"):
+            raise RuntimeError(f"Textbelt SMS rejected: {data.get('error') or data}")
+        logger.info("Textbelt SMS sent to %s (textId=%s)", self.config.textbelt_phone, data.get("textId"))
+
+
 class HttpSmsNotifier:
     """Generic HTTP SMS gateway (works with BulkSMSBD, SSLWireless, Textbelt, webhooks)."""
 
@@ -229,6 +257,8 @@ class NotificationManager:
                 self.channels.append(EmailNotifier(config))
             if config.twilio_enabled:
                 self.channels.append(TwilioSmsNotifier(config))
+            if config.textbelt_enabled:
+                self.channels.append(TextbeltSmsNotifier(config))
             if config.http_sms_enabled:
                 self.channels.append(HttpSmsNotifier(config))
 

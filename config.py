@@ -108,6 +108,11 @@ class Config:
     twilio_from_number: str = ""
     twilio_to_numbers: list[str] = field(default_factory=list)
 
+    # SMS (Textbelt - 1 free SMS/day with key='textbelt')
+    textbelt_enabled: bool = False
+    textbelt_phone: str = ""
+    textbelt_key: str = "textbelt"
+
     # SMS (Generic HTTP / BD Gateway e.g. BulkSMSBD, SSLWireless, custom webhook)
     http_sms_enabled: bool = False
     http_sms_url: str = ""
@@ -144,6 +149,13 @@ class Config:
         twilio_enabled = _parse_bool(
             os.getenv("TWILIO_ENABLED", ""),
             default=bool(twilio_sid and twilio_token and twilio_to),
+        )
+
+        textbelt_phone = os.getenv("TEXTBELT_PHONE", "").strip()
+        textbelt_key = os.getenv("TEXTBELT_KEY", "textbelt").strip() or "textbelt"
+        textbelt_enabled = _parse_bool(
+            os.getenv("TEXTBELT_ENABLED", ""),
+            default=bool(textbelt_phone),
         )
 
         http_sms_url = os.getenv("HTTP_SMS_URL", "").strip()
@@ -186,6 +198,9 @@ class Config:
             twilio_auth_token=twilio_token,
             twilio_from_number=os.getenv("TWILIO_FROM_NUMBER", "").strip(),
             twilio_to_numbers=twilio_to,
+            textbelt_enabled=textbelt_enabled,
+            textbelt_phone=textbelt_phone,
+            textbelt_key=textbelt_key,
             http_sms_enabled=http_sms_enabled,
             http_sms_url=http_sms_url,
             http_sms_method=os.getenv("HTTP_SMS_METHOD", "POST").strip().upper(),

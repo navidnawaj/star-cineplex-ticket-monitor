@@ -88,6 +88,11 @@ jobs:
           TWILIO_FROM_NUMBER: ${{ secrets.TWILIO_FROM_NUMBER }}
           TWILIO_TO_NUMBERS: ${{ secrets.TWILIO_TO_NUMBERS }}
 
+          # SMS (Textbelt - 1 free SMS/day) - optional, set in GitHub Repository Secrets
+          TEXTBELT_ENABLED: ${{ secrets.TEXTBELT_ENABLED || '' }}
+          TEXTBELT_PHONE: ${{ secrets.TEXTBELT_PHONE }}
+          TEXTBELT_KEY: ${{ secrets.TEXTBELT_KEY || 'textbelt' }}
+
           # SMS (Generic HTTP / BD Gateway) - optional, set in GitHub Repository Secrets
           HTTP_SMS_ENABLED: ${{ secrets.HTTP_SMS_ENABLED || '' }}
           HTTP_SMS_URL: ${{ secrets.HTTP_SMS_URL }}

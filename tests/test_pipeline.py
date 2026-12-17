@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from config import Config, extract_movie_slug
 from monitor import run_check_cycle, start_health_server
-from notifier import NotificationManager, ResendEmailNotifier, format_email_content, format_sms_content
+from notifier import NotificationManager, ResendEmailNotifier, TextbeltSmsNotifier, format_email_content, format_sms_content
 from scraper import MovieInfo, ScraperBlockedError, Showtime, StarCineplexScraper, filter_shows
 from state import MonitorState
 
@@ -243,6 +243,20 @@ class TestNotificationsAndPipeline(unittest.TestCase):
         self.assertEqual(call_kwargs["json"]["from"], "alerts@mail.navidnawaj.com")
         self.assertEqual(call_kwargs["json"]["to"], ["navid.nawaj2015@gmail.com"])
         self.assertEqual(call_kwargs["headers"]["Authorization"], "Bearer re_test_123")
+
+    def test_textbelt_sms_notifier_checks_success_flag(self):
+        cfg = Config(textbelt_enabled=True, textbelt_phone="+8801700000000", textbelt_key="textbelt")
+        session = MagicMock()
+        session.post.side_effect = [
+            FakeResponse(200, {"success": True, "textId": "tb_1"}),
+            FakeResponse(200, {"success": False, "error": "Only one test text message is allowed per day"}),
+        ]
+        ch = TextbeltSmsNotifier(cfg, session=session)
+        ch.send("Subj", "Plain", "<p>HTML</p>", "SMS alert")
+        self.assertEqual(session.post.call_args_list[0].kwargs["json"]["phone"], "+8801700000000")
+
+        with self.assertRaises(RuntimeError):
+            ch.send("Subj", "Plain", "<p>HTML</p>", "SMS alert")
 
     def test_end_to_end_cycle_triggers_once_on_release(self):
         with tempfile.TemporaryDirectory() as tmp:
