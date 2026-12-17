@@ -18,26 +18,24 @@ logger = logging.getLogger(__name__)
 
 
 def format_email_content(movie: MovieInfo, shows: list[Showtime], movie_url: str) -> tuple[str, str, str]:
-    """Return (subject, plain_text, html_body) for a ticket release alert."""
+    """Return (subject, plain_text, html_body) formatted cleanly for Gmail Primary tab."""
     dates = sorted({s.date for s in shows})
     branches = sorted({s.venue_name for s in shows})
     dates_label = ", ".join(dates[:3]) + ("..." if len(dates) > 3 else "")
     subject = (
-        f"[TICKETS LIVE] {movie.title} — {dates_label} "
-        f"({len(shows)} shows across {len(branches)} branch{'es' if len(branches) != 1 else ''})"
+        f"{movie.title} — {dates_label} showtimes are open "
+        f"({len(shows)} shows, {len(branches)} branch{'es' if len(branches) != 1 else ''})"
     )
 
     lines = [
-        f"Tickets are now RELEASED for {movie.title} on {dates_label}!",
-        f"Total: {len(shows)} showtime(s) across {len(branches)} branch(es).",
-        f"Book now: {movie_url}",
+        f"Heads up — {movie.title} showtimes just opened for {dates_label} ({len(shows)} shows across {len(branches)} branches).",
         "",
-        "Released showtimes:",
-        "-" * 60,
+        f"Showtimes page: {movie_url}",
+        "",
     ]
     for s in shows[:60]:
         lines.append(
-            f"• {s.date} {s.time} | {s.venue_name} ({s.hall_name}) | "
+            f"- {s.date} {s.time} | {s.venue_name} ({s.hall_name}) | "
             f"{s.format or '2D'} | {s.available_seats}/{s.total_seats} seats | {s.booking_url}"
         )
     if len(shows) > 60:
@@ -45,49 +43,24 @@ def format_email_content(movie: MovieInfo, shows: list[Showtime], movie_url: str
 
     plain_text = "\n".join(lines)
 
-    rows_html = []
+    # Minimal personal-style HTML (avoids styled CTA buttons/tables that trigger Gmail Promotions)
+    list_items = []
     for s in shows[:60]:
-        rows_html.append(
-            "<tr>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{html.escape(s.date)}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'><strong>{html.escape(s.time)}</strong></td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{html.escape(s.venue_name)}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{html.escape(s.hall_name)}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{html.escape(s.format or '2D')}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{s.available_seats}/{s.total_seats}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'><a href='{html.escape(s.booking_url)}'>Book</a></td>"
-            "</tr>"
+        list_items.append(
+            f"<li>{html.escape(s.date)} <strong>{html.escape(s.time)}</strong> — "
+            f"{html.escape(s.venue_name)} ({html.escape(s.hall_name)}, {html.escape(s.format or '2D')}) — "
+            f"{s.available_seats}/{s.total_seats} seats "
+            f"(<a href='{html.escape(s.booking_url)}'>seats</a>)</li>"
         )
 
-    html_body = f"""
-    <html>
-      <body style="font-family:Arial,sans-serif;color:#222;line-height:1.5;">
-        <h2 style="color:#7f3e98;margin-bottom:4px;">Tickets Released: {html.escape(movie.title)}</h2>
-        <p style="margin-top:0;">
-          <strong>{len(shows)}</strong> showtime(s) just opened on Star Cineplex.
-          <a href="{html.escape(movie_url)}" style="background:#7f3e98;color:#fff;padding:8px 14px;text-decoration:none;border-radius:4px;display:inline-block;margin-left:8px;">
-            Open Showtimes
-          </a>
-        </p>
-        <table style="border-collapse:collapse;width:100%;max-width:760px;font-size:14px;">
-          <thead>
-            <tr style="background:#f5f0f7;text-align:left;">
-              <th style="padding:8px 10px;">Date</th>
-              <th style="padding:8px 10px;">Time</th>
-              <th style="padding:8px 10px;">Branch</th>
-              <th style="padding:8px 10px;">Hall</th>
-              <th style="padding:8px 10px;">Format</th>
-              <th style="padding:8px 10px;">Seats</th>
-              <th style="padding:8px 10px;">Link</th>
-            </tr>
-          </thead>
-          <tbody>
-            {''.join(rows_html)}
-          </tbody>
-        </table>
-      </body>
-    </html>
-    """.strip()
+    html_body = (
+        "<div style=\"font-family:sans-serif;font-size:14px;color:#111;line-height:1.5;\">"
+        f"<p>Heads up — <strong>{html.escape(movie.title)}</strong> showtimes just opened for "
+        f"<strong>{html.escape(dates_label)}</strong> ({len(shows)} shows across {len(branches)} branches).</p>"
+        f"<p>Showtimes link: <a href=\"{html.escape(movie_url)}\">{html.escape(movie_url)}</a></p>"
+        f"<ul>{''.join(list_items)}</ul>"
+        "</div>"
+    )
 
     return subject, plain_text, html_body
 
