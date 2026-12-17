@@ -1,0 +1,105 @@
+name: Star Cineplex Ticket Monitor
+
+on:
+  schedule:
+    # Runs every 5 minutes (Note: public repos get unlimited free Actions minutes)
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (do not send real Email/SMS)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      test_notify:
+        description: "Send a test Email & SMS instead of scraping"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+concurrency:
+  group: star-cineplex-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-tickets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install curl_cffi
+
+      - name: Restore state.json cache
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: cineplex-state-${{ github.run_id }}
+          restore-keys: |
+            cineplex-state-
+
+      - name: Run monitor
+        env:
+          # Target & Filters (override via GitHub Repository Variables if desired)
+          MOVIE_URL: ${{ vars.MOVIE_URL || 'https://starcineplex.com/movies/avengers-doomsday#showtimes' }}
+          TARGET_DATES: ${{ vars.TARGET_DATES || '' }}
+          MIN_DATE: ${{ vars.MIN_DATE || '' }}
+          TARGET_VENUES: ${{ vars.TARGET_VENUES || '' }}
+          MIN_AVAILABLE_SEATS: ${{ vars.MIN_AVAILABLE_SEATS || '1' }}
+
+          # Email (SMTP) - set in GitHub Repository Secrets
+          EMAIL_ENABLED: ${{ secrets.EMAIL_ENABLED || '' }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+          SMTP_USE_SSL: ${{ secrets.SMTP_USE_SSL || 'false' }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM || secrets.SMTP_USERNAME }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+
+          # SMS (Twilio) - optional, set in GitHub Repository Secrets
+          TWILIO_ENABLED: ${{ secrets.TWILIO_ENABLED || '' }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_FROM_NUMBER: ${{ secrets.TWILIO_FROM_NUMBER }}
+          TWILIO_TO_NUMBERS: ${{ secrets.TWILIO_TO_NUMBERS }}
+
+          # SMS (Generic HTTP / BD Gateway) - optional, set in GitHub Repository Secrets
+          HTTP_SMS_ENABLED: ${{ secrets.HTTP_SMS_ENABLED || '' }}
+          HTTP_SMS_URL: ${{ secrets.HTTP_SMS_URL }}
+          HTTP_SMS_METHOD: ${{ secrets.HTTP_SMS_METHOD || 'GET' }}
+          HTTP_SMS_HEADERS_JSON: ${{ secrets.HTTP_SMS_HEADERS_JSON || '{}' }}
+          HTTP_SMS_PAYLOAD_TEMPLATE: ${{ secrets.HTTP_SMS_PAYLOAD_TEMPLATE || '' }}
+        run: |
+          if [ "${{ inputs.test_notify }}" = "true" ]; then
+            python monitor.py --test-notify
+          elif [ "${{ inputs.dry_run }}" = "true" ]; then
+            python monitor.py --once --dry-run
+          else
+            python monitor.py --once
+          fi
+
+      - name: Save updated state.json cache
+        if: always() && inputs.dry_run != 'true' && inputs.test_notify != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: cineplex-state-${{ github.run_id }}

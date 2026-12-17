@@ -1,0 +1,3 @@
+requests>=2.31.0
+# Optional (recommended) for Chrome JA3/JA4 TLS fingerprint impersonation against Cloudflare:
+# curl_cffi>=0.7.0
